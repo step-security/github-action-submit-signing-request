@@ -1,0 +1,20 @@
+{
+  "name": "submit-signing-request",
+  "version": "2.2.0",
+  "description": "Reconstructed source for the SignPath 'submit-signing-request' GitHub Action (recovered from dist/index.js)",
+  "type": "module",
+  "main": "src/index.js",
+  "scripts": {
+    "build": "ncc build src/index.js -o dist"
+  },
+  "dependencies": {
+    "@actions/core": "^2.0.0",
+    "axios": "^1.19.0",
+    "axios-retry": "^4.0.0",
+    "moment": "^2.29.0",
+    "node-stream-zip": "^1.15.0"
+  },
+  "devDependencies": {
+    "@vercel/ncc": "^0.38.0"
+  }
+}
