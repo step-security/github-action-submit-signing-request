@@ -1,0 +1,133 @@
+name: 'Submit a Signing Request'
+author: 'step-security'
+description: >
+  Sends a GitHub Actions artifact to the SignPath code-signing service for signing
+  and retrieves the signed result.
+
+branding:
+  icon: shield
+  color: orange
+
+# ── Inputs ────────────────────────────────────────────────────────────────────
+
+inputs:
+
+  connector-url:
+    description: >
+      Base URL of the SignPath GitHub Actions connector endpoint.
+    default: 'https://githubactions.connectors.signpath.io'
+    required: true
+
+  api-token:
+    description: >
+      Bearer token used to authenticate with the SignPath REST API.
+      See https://about.signpath.io/redirects/connectors/api-token for details.
+    required: true
+
+  organization-id:
+    description: >
+      Unique identifier of your SignPath organization.
+    required: true
+
+  project-slug:
+    description: >
+      URL-friendly identifier of the SignPath project to use.
+    required: true
+
+  signing-policy-slug:
+    description: >
+      URL-friendly identifier of the signing policy to apply to this request.
+    required: true
+
+  artifact-configuration-slug:
+    description: >
+      URL-friendly identifier of the artifact configuration.
+      When omitted the project default is used.
+    required: false
+
+  github-artifact-id:
+    description: >
+      Numeric ID of the GitHub Actions artifact to sign.
+      Obtain this from the preceding upload-artifact step:
+      steps.<step-id>.outputs.artifact-id.
+    required: true
+
+  github-token:
+    description: >
+      GitHub token used to read workflow metadata and download the artifact.
+      Defaults to the built-in GITHUB_TOKEN.
+    default: ${{ github.token }}
+    required: false
+
+  parameters:
+    description: >
+      Optional artifact configuration parameters, one per line.
+      Each line must follow the format:  name: "value"
+      where value is a valid JSON string.
+    required: false
+
+  wait-for-completion:
+    description: >
+      When true, the action blocks until the signing request reaches a final status.
+    default: 'true'
+    required: false
+
+  wait-for-completion-timeout-in-seconds:
+    description: >
+      How long (in seconds) the action will wait for the signing request to reach
+      a final status before giving up.
+    default: '600'
+    required: false
+
+  service-unavailable-timeout-in-seconds:
+    description: >
+      Total retry budget in seconds for a single service call when SignPath is
+      temporarily unavailable.
+    default: '600'
+    required: false
+
+  download-signed-artifact-timeout-in-seconds:
+    description: >
+      Maximum time in seconds allowed for the signed artifact download HTTP request.
+    default: '300'
+    required: false
+
+  output-artifact-directory:
+    description: >
+      Directory where the signed artifact will be written.
+      Relative paths are resolved from GITHUB_WORKSPACE.
+      Leave empty to skip downloading the signed artifact.
+    required: false
+
+  skip-decompress:
+    description: >
+      When true, stores the signed artifact as a ZIP file without extracting it,
+      using the file name provided by the server.
+    default: 'false'
+    required: false
+
+# ── Outputs ───────────────────────────────────────────────────────────────────
+
+outputs:
+
+  signing-request-id:
+    description: >
+      Identifier of the signing request created in SignPath.
+
+  signing-request-web-url:
+    description: >
+      Link to the signing request detail page in the SignPath web UI.
+
+  signpath-api-url:
+    description: >
+      Base URL of the SignPath API used for this request.
+
+  signed-artifact-download-url:
+    description: >
+      Connector URL from which the signed artifact can be downloaded.
+
+# ── Runtime ───────────────────────────────────────────────────────────────────
+
+runs:
+  using: node24
+  main: dist/index.js

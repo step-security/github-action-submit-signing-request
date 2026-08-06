@@ -1,0 +1,168 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Integration tests
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+      actions: read
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '20'
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Build action
+        run: npm run build
+
+      # Create a minimal valid ZIP that the mock server will serve back as the
+      # "signed" artifact. node-stream-zip (used by the action) requires a real
+      # ZIP archive, so we build one with the system zip utility.
+      - name: Create test fixture
+        run: |
+          mkdir -p test/fixtures
+          echo "signed-content" > test/fixtures/hello.txt
+          cd test/fixtures && zip signed.zip hello.txt
+
+      - name: Start mock SignPath connector
+        run: node test/mock-server.js &
+        env:
+          MOCK_ARTIFACT_PATH: test/fixtures/signed.zip
+
+      - name: Wait for mock connector to be ready
+        run: |
+          for i in $(seq 1 15); do
+            curl -sf http://localhost:3000/health && exit 0
+            sleep 1
+          done
+          echo "Mock server did not start in time" && exit 1
+
+      # ── Scenario 1: full happy path — wait + download + extract ─────────────
+
+      - name: "[S1] Upload test artifact"
+        id: upload-s1
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-artifact-s1-${{ github.run_number }}
+          path: test/fixtures/hello.txt
+
+      - name: "[S1] Submit signing request — wait and download"
+        id: s1
+        uses: ./
+        with:
+          connector-url: http://localhost:3000
+          api-token: test-api-token
+          organization-id: test-org
+          project-slug: test-project
+          signing-policy-slug: test-policy
+          github-artifact-id: ${{ steps.upload-s1.outputs.artifact-id }}
+          output-artifact-directory: test-output-s1/
+
+      - name: "[S1] Verify"
+        run: |
+          REQ_ID="${{ steps.s1.outputs.signing-request-id }}"
+          [ -n "$REQ_ID" ] || { echo "FAIL: signing-request-id is empty"; exit 1; }
+
+          REQ_URL="${{ steps.s1.outputs.signing-request-web-url }}"
+          [ -n "$REQ_URL" ] || { echo "FAIL: signing-request-web-url is empty"; exit 1; }
+
+          [ -f test-output-s1/hello.txt ] || { echo "FAIL: extracted file not found"; exit 1; }
+
+          echo "PASS: request-id=$REQ_ID  file=$(ls test-output-s1/)"
+
+      # ── Scenario 2: wait-for-completion=true, no artifact download ──────────
+
+      - name: "[S2] Upload test artifact"
+        id: upload-s2
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-artifact-s2-${{ github.run_number }}
+          path: test/fixtures/hello.txt
+
+      - name: "[S2] Submit signing request — wait, no download"
+        id: s2
+        uses: ./
+        with:
+          connector-url: http://localhost:3000
+          api-token: test-api-token
+          organization-id: test-org
+          project-slug: test-project
+          signing-policy-slug: test-policy
+          github-artifact-id: ${{ steps.upload-s2.outputs.artifact-id }}
+
+      - name: "[S2] Verify"
+        run: |
+          REQ_ID="${{ steps.s2.outputs.signing-request-id }}"
+          [ -n "$REQ_ID" ] || { echo "FAIL: signing-request-id is empty"; exit 1; }
+          echo "PASS: request-id=$REQ_ID"
+
+      # ── Scenario 3: skip-decompress=true — download ZIP without extracting ──
+
+      - name: "[S3] Upload test artifact"
+        id: upload-s3
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-artifact-s3-${{ github.run_number }}
+          path: test/fixtures/hello.txt
+
+      - name: "[S3] Submit signing request — download ZIP as-is"
+        id: s3
+        uses: ./
+        with:
+          connector-url: http://localhost:3000
+          api-token: test-api-token
+          organization-id: test-org
+          project-slug: test-project
+          signing-policy-slug: test-policy
+          github-artifact-id: ${{ steps.upload-s3.outputs.artifact-id }}
+          output-artifact-directory: test-output-s3/
+          skip-decompress: true
+
+      - name: "[S3] Verify"
+        run: |
+          REQ_ID="${{ steps.s3.outputs.signing-request-id }}"
+          [ -n "$REQ_ID" ] || { echo "FAIL: signing-request-id is empty"; exit 1; }
+          [ -f test-output-s3/signed.zip ] || { echo "FAIL: signed.zip not saved"; exit 1; }
+          echo "PASS: request-id=$REQ_ID  file=$(ls test-output-s3/)"
+
+      # ── Scenario 4: wait-for-completion=false (fire-and-forget) ─────────────
+
+      - name: "[S4] Upload test artifact"
+        id: upload-s4
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-artifact-s4-${{ github.run_number }}
+          path: test/fixtures/hello.txt
+
+      - name: "[S4] Submit signing request — fire and forget"
+        id: s4
+        uses: ./
+        with:
+          connector-url: http://localhost:3000
+          api-token: test-api-token
+          organization-id: test-org
+          project-slug: test-project
+          signing-policy-slug: test-policy
+          github-artifact-id: ${{ steps.upload-s4.outputs.artifact-id }}
+          wait-for-completion: false
+
+      - name: "[S4] Verify"
+        run: |
+          REQ_ID="${{ steps.s4.outputs.signing-request-id }}"
+          [ -n "$REQ_ID" ] || { echo "FAIL: signing-request-id is empty"; exit 1; }
+          echo "PASS: request-id=$REQ_ID"
